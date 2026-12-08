@@ -1,0 +1,7 @@
+# Local test runs of the workflow scripts
+/ti/
+/.ti-tools/
+/build-logs/
+/memory/
+/memory-report/
+__pycache__/

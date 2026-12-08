@@ -1,0 +1,379 @@
+name: Build TI ble5stack examples
+
+# Builds TexasInstruments/simplelink-ble5stack-examples without mirroring it.
+# A daily scheduled run checks TI's repo and builds only when its commit has
+# no published memory report yet. Pushes and PRs to this repo always build,
+# so changes to the builder itself are tested against TI's current examples.
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit of TI's examples repo to build
+        default: main
+      force:
+        description: Rebuild even if a report for this commit is already published
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+  pull_request:
+
+# Only PR runs cancel each other; a push must not cancel a scheduled build.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  EXAMPLES_REPO: TexasInstruments/simplelink-ble5stack-examples
+  EXAMPLES_REF: ${{ inputs.ref || 'main' }}
+  # Where TI's repo is checked out. Its SDKs go in their submodule paths
+  # inside it, where the repo's imports.mak expects them.
+  TI_DIR: ti
+  # Tool versions. The SDK's .metadata/product.json sets minToolVersion for
+  # SysConfig; any newer SysConfig is accepted.
+  TICLANG_VERSION: 3.2.2.LTS
+  TICLANG_URL: https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-ayxs93eZNN/3.2.2.LTS/ti_cgt_armllvm_3.2.2.LTS_linux-x64_installer.bin
+  SYSCONFIG_VERSION: 1.29.1
+  SYSCONFIG_URL: https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-nsUM6f7Vvb/1.29.1.4896/sysconfig-1.29.1_4896-setup.run
+  # CMake must be < 3.29. From 3.29 CMake knows TIClang natively and its ASM
+  # rule overrides the SDK toolchain's "-x assembler-with-cpp", so .s files
+  # skip the preprocessor and tirtos7_m4 fails on unguarded vpush/vpop.
+  CMAKE_VERSION: 3.28.6
+  CMAKE_URL: https://github.com/Kitware/CMake/releases/download/v3.28.6/cmake-3.28.6-linux-x86_64.tar.gz
+  TOOLS_DIR: ${{ github.workspace }}/.ti-tools
+  # TI Clang links against libtinfo.so.5, which Ubuntu 24.04 dropped.
+  LIBTINFO5_URL: http://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2_amd64.deb
+
+jobs:
+  plan:
+    name: Check TI examples
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Check out builder
+        uses: actions/checkout@v4
+
+      - name: Check out TI examples (${{ env.EXAMPLES_REF }})
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.EXAMPLES_REPO }}
+          ref: ${{ env.EXAMPLES_REF }}
+          path: ${{ env.TI_DIR }}
+          persist-credentials: false
+
+      - name: Resolve commit
+        id: resolve
+        run: |
+          sha="$(git -C "$TI_DIR" rev-parse HEAD)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "$EXAMPLES_REPO @ $EXAMPLES_REF = $sha"
+
+      # A build is "done" once its report is on the gh-pages branch, so a
+      # build that failed before publishing is retried on the next schedule.
+      - name: Decide whether to build
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          FORCE: ${{ inputs.force || false }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: |
+          set -euo pipefail
+          slug="${SHA:0:12}"
+          if [ "$EVENT" = push ] || [ "$EVENT" = pull_request ] || [ "$FORCE" = true ]; then
+            echo "Building ($EVENT, force=$FORCE)"
+            build=true
+          elif gh api "repos/$GITHUB_REPOSITORY/contents/$slug/index.html?ref=gh-pages" --silent 2>/dev/null; then
+            echo "A report for ${SHA:0:10} is already published; nothing to do"
+            echo "::notice::TI examples ${SHA:0:10} already built"
+            build=false
+          else
+            echo "No report for ${SHA:0:10} yet; building"
+            build=true
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+      - name: Plan build matrix
+        id: plan
+        if: steps.decide.outputs.build == 'true'
+        run: python3 .github/scripts/plan_builds.py "$TI_DIR" >> "$GITHUB_OUTPUT"
+
+  build:
+    # One job per SDK/toolchain builds every board for that SDK. Boards and
+    # SDKs are discovered from TI's repo, so new ones need no workflow change.
+    name: ${{ matrix.label }} (${{ matrix.toolchain }})
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      SDK_DIR: ti/${{ matrix.sdk }}
+
+    steps:
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ca-certificates curl git make python3
+          if apt-cache show libtinfo5 >/dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends libtinfo5
+          else
+            curl -sSfL --retry 3 -o "$RUNNER_TEMP/libtinfo5.deb" "$LIBTINFO5_URL"
+            sudo dpkg -i "$RUNNER_TEMP/libtinfo5.deb"
+          fi
+
+      - name: Check out builder
+        uses: actions/checkout@v4
+
+      - name: Check out TI examples
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.EXAMPLES_REPO }}
+          ref: ${{ needs.plan.outputs.sha }}
+          path: ${{ env.TI_DIR }}
+          persist-credentials: false
+
+      # The built SDK (sources + installed libraries) is cached as one unit,
+      # keyed on the pinned SDK commit and the tools that built it. On a hit,
+      # both the SDK download and the library build are skipped.
+      - name: Restore built ${{ matrix.sdk }}
+        id: sdk-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.SDK_DIR }}
+            !${{ env.SDK_DIR }}/build
+          key: sdk-${{ matrix.sdk }}-${{ matrix.sdk_sha }}-ticlang-${{ env.TICLANG_VERSION }}-cmake-${{ env.CMAKE_VERSION }}
+
+      # Fetches only the pinned commit from TI's public SDK repo. .git is
+      # dropped afterwards: nothing needs it and it would bloat the cache.
+      - name: Fetch ${{ matrix.sdk }} @ ${{ matrix.sdk_sha }}
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        env:
+          SDK_URL: ${{ matrix.sdk_url }}
+          SDK_SHA: ${{ matrix.sdk_sha }}
+        run: |
+          set -euo pipefail
+          rm -rf "$SDK_DIR"
+          git init -q "$SDK_DIR"
+          git -C "$SDK_DIR" fetch -q --depth 1 "$SDK_URL" "$SDK_SHA"
+          git -C "$SDK_DIR" checkout -q FETCH_HEAD
+          rm -rf "$SDK_DIR/.git"
+          du -sh "$SDK_DIR"
+
+      - name: Cache TI tools
+        id: tools-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.TOOLS_DIR }}
+          key: ti-tools-ticlang-${{ env.TICLANG_VERSION }}-sysconfig-${{ env.SYSCONFIG_VERSION }}-cmake-${{ env.CMAKE_VERSION }}
+
+      - name: Install TI tools
+        if: steps.tools-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$TOOLS_DIR" "$RUNNER_TEMP/dl"
+          cd "$RUNNER_TEMP/dl"
+          curl -sSfL --retry 3 -o ticlang.bin   "$TICLANG_URL"
+          curl -sSfL --retry 3 -o sysconfig.run "$SYSCONFIG_URL"
+          curl -sSfL --retry 3 -o cmake.tar.gz  "$CMAKE_URL"
+          tar -xzf cmake.tar.gz -C "$TOOLS_DIR"
+          chmod +x ticlang.bin sysconfig.run
+          ./ticlang.bin   --mode unattended --prefix "$TOOLS_DIR"
+          ./sysconfig.run --mode unattended --prefix "$TOOLS_DIR/sysconfig_$SYSCONFIG_VERSION"
+
+      - name: Locate tools
+        run: |
+          set -euo pipefail
+          ticlang="$TOOLS_DIR/ti-cgt-armllvm_$TICLANG_VERSION"
+          sysconfig="$(find "$TOOLS_DIR/sysconfig_$SYSCONFIG_VERSION" -maxdepth 2 -name sysconfig_cli.sh | head -n1)"
+          cmake="$TOOLS_DIR/cmake-$CMAKE_VERSION-linux-x86_64/bin/cmake"
+          test -x "$ticlang/bin/tiarmclang"
+          test -n "$sysconfig"
+          test -x "$cmake"
+          "$ticlang/bin/tiarmclang" --version
+          "$sysconfig" --version
+          "$cmake" --version | head -n1
+          echo "CMAKE=$cmake"                 >> "$GITHUB_ENV"
+          echo "TICLANG_ARMCOMPILER=$ticlang" >> "$GITHUB_ENV"
+          echo "SYSCONFIG_TOOL=$sysconfig"    >> "$GITHUB_ENV"
+
+      # Variables passed on the make command line override the "?=" defaults
+      # in the SDK's imports.mak and propagate to sub-makes via MAKEFLAGS.
+      # Unused toolchains are set empty so they are skipped.
+      - name: Build SDK libraries
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 4
+        run: |
+          make -C "$SDK_DIR" \
+            CMAKE="$CMAKE" PYTHON=python3 XDC_INSTALL_DIR= \
+            SYSCONFIG_TOOL="$SYSCONFIG_TOOL" \
+            TICLANG_ARMCOMPILER="$TICLANG_ARMCOMPILER" \
+            GCC_ARMCOMPILER= IAR_ARMCOMPILER=
+
+      # Saved right after the SDK build (not at job end) so a failing example
+      # doesn't throw away a good SDK build.
+      - name: Save built ${{ matrix.sdk }}
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.SDK_DIR }}
+            !${{ env.SDK_DIR }}/build
+          key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
+
+      # Builds each project directory with its own makefile, in parallel, and
+      # keeps going past failures. Writes a per-board / per-project table to
+      # the job summary; fails the step if any project failed. Directories
+      # without a makefile (CCS-only projects) are listed as skipped.
+      - name: Build ${{ matrix.label }} examples
+        run: |
+          python3 .github/scripts/build_examples.py \
+            --sdk "${{ matrix.sdk }}" --toolchain "${{ matrix.toolchain }}" \
+            --root "$TI_DIR/examples/rtos" \
+            --jobs "$(nproc)" --log-dir build-logs -- \
+            SYSCONFIG_TOOL="$SYSCONFIG_TOOL" \
+            TICLANG_ARMCOMPILER="$TICLANG_ARMCOMPILER" \
+            GCC_ARMCOMPILER= IAR_ARMCOMPILER=
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-${{ matrix.label }}-${{ matrix.toolchain }}
+          path: build-logs/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # ~640 MB uncompressed for all LPF2 boards (mostly .out debug info).
+      # Artifact storage is free for public repos; a private repo on GitHub
+      # Free has 500 MB in total, so drop .out or shorten retention there.
+      - name: Upload build outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: examples-${{ matrix.label }}-${{ matrix.toolchain }}
+          path: |
+            ${{ env.TI_DIR }}/examples/rtos/*/*/*/*/${{ matrix.toolchain }}/*.out
+            ${{ env.TI_DIR }}/examples/rtos/*/*/*/*/${{ matrix.toolchain }}/*.hex
+            ${{ env.TI_DIR }}/examples/rtos/*/*/*/*/${{ matrix.toolchain }}/*.bin
+            ${{ env.TI_DIR }}/examples/rtos/*/*/*/*/${{ matrix.toolchain }}/*.map
+          retention-days: 14
+          if-no-files-found: warn
+
+      # Runs even if some examples failed, so the report covers what did build.
+      - name: Collect memory usage
+        if: always()
+        run: |
+          sdk="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["name"], d["version"])' \
+            "$SDK_DIR/.metadata/product.json")"
+          python3 .github/scripts/memory_report.py collect "$TI_DIR/examples/rtos" \
+            --toolchain "${{ matrix.toolchain }}" --sdk "$sdk" \
+            -o "memory/memory-${{ matrix.label }}-${{ matrix.toolchain }}.json"
+
+      - name: Upload memory usage data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: memory-${{ matrix.label }}-${{ matrix.toolchain }}
+          path: memory/*.json
+          if-no-files-found: warn
+
+  memory-report:
+    name: Memory usage report
+    needs: [plan, build]
+    if: always() && needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # push the report to the gh-pages branch
+    steps:
+      - name: Check out builder
+        uses: actions/checkout@v4
+
+      - name: Download memory usage data
+        uses: actions/download-artifact@v4
+        with:
+          pattern: memory-*
+          path: memory
+          merge-multiple: true
+
+      - name: Generate site
+        env:
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          python3 .github/scripts/memory_report.py site memory -o memory-report \
+            --commit "$SHA" \
+            --ref "$EXAMPLES_REPO@$EXAMPLES_REF" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+      - name: Upload memory report site
+        uses: actions/upload-artifact@v4
+        with:
+          name: memory-report
+          path: memory-report/
+
+      # Publishes the site to gh-pages:<TI commit>/ (first 12 hex digits, one
+      # entry per TI commit; rebuilding a commit replaces its entry) and
+      # rebuilds builds.html (every build) and index.html (the newest build's
+      # board cards). PR runs don't publish.
+      # Serve it by setting Pages to deploy from the gh-pages branch.
+      - name: Publish memory report
+        if: github.event_name != 'pull_request'
+        env:
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          slug="${SHA:0:12}"
+          url="$(git remote get-url origin)"
+          dest="$RUNNER_TEMP/pages"
+          git init -q "$dest"
+          # Reuse the credentials actions/checkout stored for this repo.
+          git -C "$dest" config http.https://github.com/.extraheader \
+            "$(git config --get http.https://github.com/.extraheader)"
+          cd "$dest"
+          git remote add origin "$url"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          # Start from gh-pages if it exists; the first publish creates it.
+          if git fetch -q --depth 1 origin gh-pages; then
+            git checkout -q -B gh-pages FETCH_HEAD
+          else
+            git checkout -q --orphan gh-pages
+          fi
+
+          for attempt in 1 2 3; do
+            rm -rf "$slug"
+            cp -r "$GITHUB_WORKSPACE/memory-report" "$slug"
+            python3 "$GITHUB_WORKSPACE/.github/scripts/memory_report.py" index .
+            touch .nojekyll
+            git add -A
+            if git diff --cached --quiet; then
+              echo "No report changes to publish"
+              exit 0
+            fi
+            git commit -q -m "Memory report for TI examples @ ${SHA:0:10} ($EXAMPLES_REF)" \
+              -m "https://github.com/$EXAMPLES_REPO/commit/$SHA"
+            if git push origin HEAD:gh-pages; then
+              echo "Published ${slug}/ to gh-pages"
+              exit 0
+            fi
+            # Another run pushed first: rebuild on top of its commit.
+            git fetch -q --depth 1 origin gh-pages
+            git reset -q --hard FETCH_HEAD
+          done
+          echo "::error::Failed to publish the memory report after 3 attempts"
+          exit 1

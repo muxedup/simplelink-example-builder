@@ -1,0 +1,16 @@
+# simplelink-example-builder
+
+CI that builds [TI's SimpleLink ble5stack examples](https://github.com/TexasInstruments/simplelink-ble5stack-examples)
+with GitHub Actions and publishes a memory usage report for every example, board, compiler and RTOS that is available in the example repository.
+
+If you ever wanted to know how much flash and SRAM a particular example uses, now you know.
+
+**[Build summary page](https://muxedup.github.io/simplelink-example-builder/)**: memory usage of every board and example in the latest build. Earlier builds are listed under *All builds*.
+
+The SDKs come from TI's public repos, with the commit pinned in the example repository submodules:
+
+| Submodule path | Source |
+|---|---|
+| `cc13xx_cc26xx_sdk` | https://github.com/TexasInstruments/simplelink-lowpower-f2-sdk |
+| `simplelink-lowpower-f3-sdk` | https://github.com/TexasInstruments/simplelink-lowpower-f3-sdk |
+
