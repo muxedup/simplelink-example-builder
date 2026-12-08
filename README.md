@@ -1,5 +1,7 @@
 # simplelink-example-builder
 
+**[Build summary page Click HERE to see the page](https://muxedup.github.io/simplelink-example-builder/)**: memory usage of every board and example in the latest build. Earlier builds are listed under *All builds*.
+
 > [!NOTE]
 > This project is not affiliated with Texas Instruments. This only exists to generate code size reports for TI Simplelink SDK BLE examples. Please use the [E2E forums](https://e2e.ti.com) for any product support. Information here is for reference only and comes with no warranty implicit or otherwise.
 
@@ -7,8 +9,6 @@ CI that builds [TI's SimpleLink ble5stack examples](https://github.com/TexasInst
 with GitHub Actions and publishes a memory usage report for every example, board, compiler and RTOS that is available in the example repository.
 
 If you ever wanted to know how much flash and SRAM a particular example uses, well now you can know without downloading and building the example yourself.
-
-**[Build summary page](https://muxedup.github.io/simplelink-example-builder/)**: memory usage of every board and example in the latest build. Earlier builds are listed under *All builds*.
 
 The SDKs come from TI's public repos, with the commit pinned in the example repository submodules:
 
