@@ -59,10 +59,10 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - name: Check out builder
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check out TI examples (${{ env.EXAMPLES_REF }})
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.EXAMPLES_REPO }}
           ref: ${{ env.EXAMPLES_REF }}
@@ -136,10 +136,10 @@ jobs:
           fi
 
       - name: Check out builder
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check out TI examples
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.EXAMPLES_REPO }}
           ref: ${{ needs.plan.outputs.sha }}
@@ -151,7 +151,7 @@ jobs:
       # both the SDK download and the library build are skipped.
       - name: Restore built ${{ matrix.sdk }}
         id: sdk-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ${{ env.SDK_DIR }}
@@ -176,7 +176,7 @@ jobs:
 
       - name: Cache TI tools
         id: tools-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.TOOLS_DIR }}
           key: ti-tools-ticlang-${{ env.TICLANG_VERSION }}-sysconfig-${{ env.SYSCONFIG_VERSION }}-cmake-${{ env.CMAKE_VERSION }}
@@ -229,7 +229,7 @@ jobs:
       # doesn't throw away a good SDK build.
       - name: Save built ${{ matrix.sdk }}
         if: steps.sdk-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ${{ env.SDK_DIR }}
@@ -252,7 +252,7 @@ jobs:
 
       - name: Upload build logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-logs-${{ matrix.label }}-${{ matrix.toolchain }}
           path: build-logs/
@@ -271,7 +271,7 @@ jobs:
 
       - name: Upload memory usage data
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: memory-${{ matrix.label }}-${{ matrix.toolchain }}
           path: memory/*.json
@@ -286,10 +286,10 @@ jobs:
       contents: write  # push the report to the gh-pages branch
     steps:
       - name: Check out builder
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download memory usage data
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: memory-*
           path: memory
@@ -305,7 +305,7 @@ jobs:
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
       - name: Upload memory report site
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: memory-report
           path: memory-report/
@@ -319,17 +319,21 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           SHA: ${{ needs.plan.outputs.sha }}
+          TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           slug="${SHA:0:12}"
-          url="$(git remote get-url origin)"
+          # Sent as an auth header via GIT_CONFIG_* so the token never appears
+          # in a URL, on the command line or in a config file.
+          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
           dest="$RUNNER_TEMP/pages"
           git init -q "$dest"
-          # Reuse the credentials actions/checkout stored for this repo.
-          git -C "$dest" config http.https://github.com/.extraheader \
-            "$(git config --get http.https://github.com/.extraheader)"
           cd "$dest"
-          git remote add origin "$url"
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
           git config user.name  "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           # Start from gh-pages if it exists; the first publish creates it.
