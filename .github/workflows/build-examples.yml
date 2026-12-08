@@ -259,22 +259,6 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-      # ~640 MB uncompressed for all LPF2 boards (mostly .out debug info).
-      # Artifact storage is free for public repos; a private repo on GitHub
-      # Free has 500 MB in total, so drop .out or shorten retention there.
-      - name: Upload build outputs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: examples-${{ matrix.label }}-${{ matrix.toolchain }}
-          path: |
-            ${{ env.TI_DIR }}/examples/rtos/*/*/*/*/${{ matrix.toolchain }}/*.out
-            ${{ env.TI_DIR }}/examples/rtos/*/*/*/*/${{ matrix.toolchain }}/*.hex
-            ${{ env.TI_DIR }}/examples/rtos/*/*/*/*/${{ matrix.toolchain }}/*.bin
-            ${{ env.TI_DIR }}/examples/rtos/*/*/*/*/${{ matrix.toolchain }}/*.map
-          retention-days: 14
-          if-no-files-found: warn
-
       # Runs even if some examples failed, so the report covers what did build.
       - name: Collect memory usage
         if: always()
