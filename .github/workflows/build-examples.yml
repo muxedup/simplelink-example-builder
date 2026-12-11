@@ -259,6 +259,17 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # Static per-connection heap estimate for each example (SysConfig +
+      # tiarmclang sizeof probes, calibrated on hardware). LPF2 projects only;
+      # it never fails the job, the report just omits what it couldn't estimate.
+      - name: Estimate per-connection heap
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p conn-estimate
+          python3 .github/scripts/conn_heap_estimate.py "$TI_DIR/examples/rtos" -j "$(nproc)" \
+            --json "conn-estimate/conn-${{ matrix.label }}-${{ matrix.toolchain }}.json" > /dev/null
+
       # Runs even if some examples failed, so the report covers what did build.
       - name: Collect memory usage
         if: always()
@@ -267,6 +278,9 @@ jobs:
             "$SDK_DIR/.metadata/product.json")"
           python3 .github/scripts/memory_report.py collect "$TI_DIR/examples/rtos" \
             --toolchain "${{ matrix.toolchain }}" --sdk "$sdk" \
+            --conn-estimate "conn-estimate/conn-${{ matrix.label }}-${{ matrix.toolchain }}.json" \
+            --hil-baseline .github/data/hil_heap_baseline.json \
+            --hil-census .github/data/hil_heap_census.json \
             -o "memory/memory-${{ matrix.label }}-${{ matrix.toolchain }}.json"
 
       - name: Upload memory usage data
