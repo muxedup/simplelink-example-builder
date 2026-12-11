@@ -1,0 +1,147 @@
+{
+ "description": "ICall heap measured on hardware with ICall_getHeapStats() over HCI. Idle = after GAP_DeviceInit (central+peripheral) and one legacy advertising set, 0 links. Builds differ only in MAX_NUM_BLE_CONNS. Opening links: heap drop for links 1..3 as central and as peripheral (median of 2 rounds).",
+ "measured": "2026-12-08",
+ "sdk": "simplelink_cc13xx_cc26xx_sdk 8.33",
+ "entries": [
+  {
+   "board": "CC1352P_2_LAUNCHXL",
+   "example": "host_test",
+   "rtos": "tirtos7",
+   "idle_by_max_conns": {
+    "1": {
+     "total": 59176,
+     "used": 10772,
+     "free": 48404
+    },
+    "4": {
+     "total": 59176,
+     "used": 13216,
+     "free": 45960
+    },
+    "8": {
+     "total": 59176,
+     "used": 16480,
+     "free": 42696
+    }
+   },
+   "per_slot": 815.4,
+   "links": {
+    "central": {
+     "1": 256.0,
+     "2": 0.0,
+     "3": 0.0
+    },
+    "peripheral": {
+     "1": 244.0,
+     "2": 0.0,
+     "3": 0.0
+    }
+   }
+  },
+  {
+   "board": "CC26X2R1_LAUNCHXL",
+   "example": "host_test",
+   "rtos": "tirtos7",
+   "idle_by_max_conns": {
+    "1": {
+     "total": 59432,
+     "used": 10816,
+     "free": 48616
+    },
+    "4": {
+     "total": 59432,
+     "used": 13248,
+     "free": 46184
+    },
+    "8": {
+     "total": 59432,
+     "used": 16496,
+     "free": 42936
+    }
+   },
+   "per_slot": 811.4,
+   "links": {
+    "central": {
+     "1": 224.0,
+     "2": 0.0,
+     "3": 0.0
+    },
+    "peripheral": {
+     "1": 244.0,
+     "2": 0.0,
+     "3": 0.0
+    }
+   }
+  },
+  {
+   "board": "LP_CC2652R7",
+   "example": "host_test",
+   "rtos": "tirtos7",
+   "idle_by_max_conns": {
+    "1": {
+     "total": 124968,
+     "used": 10816,
+     "free": 114152
+    },
+    "4": {
+     "total": 124968,
+     "used": 13248,
+     "free": 111720
+    },
+    "8": {
+     "total": 124968,
+     "used": 16496,
+     "free": 108472
+    }
+   },
+   "per_slot": 811.4,
+   "links": {
+    "central": {
+     "1": 224.0,
+     "2": 0.0,
+     "3": 0.0
+    },
+    "peripheral": {
+     "1": 244.0,
+     "2": 0.0,
+     "3": 0.0
+    }
+   }
+  },
+  {
+   "board": "LP_EM_CC1354P10_1",
+   "example": "host_test",
+   "rtos": "tirtos7",
+   "idle_by_max_conns": {
+    "1": {
+     "total": 242180,
+     "used": 8404,
+     "free": 233776
+    },
+    "4": {
+     "total": 242180,
+     "used": 10764,
+     "free": 231416
+    },
+    "8": {
+     "total": 242180,
+     "used": 13912,
+     "free": 228268
+    }
+   },
+   "per_slot": 786.9,
+   "links": {
+    "central": {
+     "1": 224.0,
+     "2": 0.0,
+     "3": 0.0
+    },
+    "peripheral": {
+     "1": 244.0,
+     "2": 0.0,
+     "3": 0.0
+    }
+   }
+  }
+ ]
+}

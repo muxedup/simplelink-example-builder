@@ -312,7 +312,90 @@ def example_identity(map_path: Path) -> dict:
     }
 
 
+def load_conn_estimates(path: str | None) -> dict:
+    """conn_heap_estimate.py --json output, keyed by (board, example, rtos)."""
+    if not path:
+        return {}
+    try:
+        rows = json.loads(Path(path).read_text())
+    except Exception as exc:
+        print(f"warning: no connection estimates ({path}: {exc})", file=sys.stderr)
+        return {}
+    out = {}
+    for r in rows:
+        out[(r["board"], r["example"], r["rtos"])] = {
+            "status": r["status"],
+            "error": r.get("error", ""),
+            "max_conns": r.get("config", {}).get("max_conns"),
+            "device_family_id": r.get("config", {}).get("device_family_id"),
+            "summary": r.get("summary"),
+            "items": [{k: i[k] for k in ("bucket", "name", "bytes", "basis")} for i in r.get("items", [])],
+        }
+    return out
+
+
+def load_hil_baseline(path: str | None) -> dict:
+    """Hardware-measured idle heap (.github/data/hil_heap_baseline.json), keyed by (board, example, rtos)."""
+    if not path:
+        return {}
+    try:
+        d = json.loads(Path(path).read_text())
+    except Exception as exc:
+        print(f"warning: no HIL baseline ({path}: {exc})", file=sys.stderr)
+        return {}
+    meta = {k: d.get(k, "") for k in ("measured", "sdk", "description")}
+    return {(e["board"], e["example"], e["rtos"]): {**meta, **e} for e in d.get("entries", [])}
+
+
+# Device families that share one BLE stack library build (DeviceFamily_ID,
+# ti/devices/DeviceFamily.h): start-up heap measured on one board applies to
+# its siblings.
+STACK_FAMILY = {4: "CC13X2/CC26X2", 5: "CC13X2/CC26X2", 13: "CC13X2/CC26X2",
+                10: "CC13X2X7/CC26X2X7", 11: "CC13X2X7/CC26X2X7", 14: "CC13X2X7/CC26X2X7",
+                15: "CC13X4/CC26X4", 16: "CC13X4/CC26X4", 17: "CC13X4/CC26X4"}
+
+
+def load_hil_census(path: str | None) -> tuple[dict, dict]:
+    """Start-up heap read over JTAG (hil_heap_census.json): keyed by
+    (board, example, rtos), and by (stack family, example, rtos) for boards
+    that were not measured."""
+    if not path:
+        return {}, {}
+    try:
+        d = json.loads(Path(path).read_text())
+    except Exception as exc:
+        print(f"warning: no HIL census ({path}: {exc})", file=sys.stderr)
+        return {}, {}
+    meta = {k: d.get(k, "") for k in ("sdk", "description")}
+    exact, by_family = {}, {}
+    for e in d.get("entries", []):
+        e = {**meta, **e}
+        exact[(e["board"], e["example"], e["rtos"])] = e
+        # Same DeviceFamily_ID first, then any family sharing the stack library.
+        by_family.setdefault((e.get("device_family_id"), e["example"], e["rtos"]), e)
+        fam = STACK_FAMILY.get(e.get("device_family_id"))
+        if fam:
+            by_family.setdefault((fam, e["example"], e["rtos"]), e)
+    return exact, by_family
+
+
+def startup_for(key: tuple, conn: dict | None, exact: dict, by_family: dict) -> dict | None:
+    """The census for this project: measured on its own board, else on a
+    board whose device family shares the stack library."""
+    if key in exact:
+        return {**exact[key], "source": "measured"}
+    fid = (conn or {}).get("device_family_id")
+    e = by_family.get((fid, key[1], key[2])) if fid is not None else None
+    fam = STACK_FAMILY.get(fid)
+    if not e and fam:
+        e = by_family.get((fam, key[1], key[2]))
+    return {**e, "source": "extrapolated"} if e else None
+
+
 def cmd_collect(args) -> int:
+    conn = load_conn_estimates(args.conn_estimate)
+    hil = load_hil_baseline(args.hil_baseline)
+    census, census_family = load_hil_census(args.hil_census)
     results, failures = [], []
     for root in args.dirs:
         for map_path in sorted(Path(root).rglob("*.map")):
@@ -320,9 +403,19 @@ def cmd_collect(args) -> int:
             if args.toolchain and ident["toolchain"] != args.toolchain:
                 continue
             try:
-                results.append({**ident, "sdk": args.sdk or "", **parse_map(map_path)})
+                entry = {**ident, "sdk": args.sdk or "", **parse_map(map_path)}
             except Exception as exc:  # keep going; report at the end
                 failures.append(f"{map_path}: {exc}")
+                continue
+            key = (ident["board"], ident["example"], ident["rtos"])
+            if key in conn:
+                entry["conn"] = conn[key]
+            if key in hil:
+                entry["hil"] = hil[key]
+            st = startup_for(key, conn.get(key), census, census_family)
+            if st:
+                entry["startup"] = st
+            results.append(entry)
     for f in failures:
         print(f"warning: skipped {f}", file=sys.stderr)
     out = Path(args.output)
@@ -721,6 +814,9 @@ tr.detail > td { background: var(--bg); padding: 14px 16px 18px; }
 .note { color: var(--muted); font-size: 12px; margin-top: 6px; overflow-wrap: anywhere; }
 details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 8px; }
 .empty { padding: 32px; text-align: center; color: var(--muted); }
+.card .bar { margin: 4px 0 8px; height: 14px; }
+.card h4 { margin: 12px 0 4px; font-size: 13px; }
+.basis { color: var(--muted); font-size: 12px; }
 @media (max-width: 760px) {
   .bars { display: none; }
   th, td { padding: 6px 6px; }
@@ -736,7 +832,9 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
 NOTES = """<p class="note">SRAM static = .data + .bss + task stacks + system stack + vectors + DMA tables
   (excludes the BLE heap and the FreeRTOS heap).
   The BLE heap is auto-sized to the SRAM left between <code>heapStart</code> and <code>heapEnd</code>,
-  so SRAM normally reads as fully allocated.</p>"""
+  so SRAM normally reads as fully allocated.
+  Heap / conn = estimated heap cost of one BLE connection (<code>conn_heap_estimate.py</code>,
+  calibrated on hardware); most of it is reserved at start-up for every connection slot.</p>"""
 
 # Card filter on the build index and board pages.
 FILTER_JS = r"""
@@ -802,6 +900,7 @@ function detail(e) {
     e.sections.map(s => `<tr><td><code>${esc(s.name)}</code></td><td>${esc(s.region)}</td><td>${esc(s.category)}</td>
       <td class="addr"><code>${hex(s.addr)}</code></td><td class="num">${s.size.toLocaleString()}</td></tr>`).join("") + "</table>";
   return `<div class="grid">
+    ${heapCard(e)}
     <div class="card"><h3>Flash</h3>${catTable(e.flash, DATA.flash_categories)}</div>
     <div class="card"><h3>SRAM</h3>${catTable(e.ram, DATA.ram_categories)}
       ${e.ram.heap_note ? `<div class="note">Heap ${esc(e.ram.heap_note)}.</div>` : ""}
@@ -812,6 +911,111 @@ function detail(e) {
       <details><summary>Output sections</summary>${sections}</details>
       <div class="note"><code>${esc(e.path)}</code></div></div>
   </div>`;
+}
+
+// BLE heap at idle: connection-slot tables, other start-up allocations (by
+// category, from the HIL heap census where there is one) and free.
+const B = (n) => `${Math.round(n).toLocaleString()} B`;
+const STARTUP_CATS = ["Task stacks", "BLE controller", "BLE host", "RTOS / POSIX objects", "ICall / OSAL",
+                      "Drivers", "Application / other"];
+const catColor = (k) => `--c${2 + Math.max(STARTUP_CATS.indexOf(k), 0) % 7}`;
+function heapCard(e) {
+  const c = e.conn, h = e.hil, st = e.startup, heap = e.ram.breakdown.heap || 0;
+  if (!c && !h && !st) return "";
+  const cs = c && c.status === "ok" && c.summary ? c.summary : null;
+  if (!cs && !st) {
+    return `<div class="card wide"><h3>BLE heap</h3><div class="note">No per-connection estimate${
+      c ? `: ${esc(c.status)}${c.error ? " (" + esc(c.error) + ")" : ""}` : ""}.</div></div>`;
+  }
+  const n = cs ? c.max_conns : st.max_conns;
+  const reserveEst = cs ? cs.reserved_all_slots : null;
+  const meas = !st && h && h.idle_by_max_conns && h.idle_by_max_conns[String(n)];
+  const row = (label, v, extra = "", cls = "") =>
+    `<tr${cls}><td>${label}</td><td class="num" title="${Math.round(v).toLocaleString()} bytes">${B(v)}</td><td class="basis">${extra}</td></tr>`;
+  const seg = (v, col, label) => v > 0 && heap
+    ? `<i style="width:${(100 * v / heap).toFixed(2)}%;background:var(${col})" title="${esc(label)}: ${B(v)}"></i>` : "";
+  const sw = (col, title, text) => `<span style="--sw:var(${col})" title="${title}">${text}</span>`;
+
+  let base = row("Heap size (auto-sized)", heap, "from the map file") +
+    `<tr><td>Connection slots (<code>MAX_NUM_BLE_CONNS</code>)</td><td class="num">${n}</td><td></td></tr>`;
+  let bar = "", legend = "", startup = "", free;
+  if (st) {
+    const own = st.source === "measured";
+    const where = own ? `measured on this board` : `measured on ${esc(st.board)} (same stack library)`;
+    const slots = own || reserveEst == null ? st.per_slot_tables : reserveEst;
+    const cats = Object.entries(st.categories || {});
+    free = Math.max(heap - slots - st.startup, 0);
+    base += row("Connection-slot tables", slots, own || reserveEst == null
+        ? `measured: tables sized by <code>MAX_NUM_BLE_CONNS</code> (${n} slots)`
+        : `estimated: ${n} × ${B(cs.reserved_per_slot)}`) +
+      row("Other start-up allocations", st.startup, where) +
+      row("Used at idle", slots + st.startup, own ? "measured" : "estimated reserve + measured start-up", ' class="total"') +
+      row("Free at idle", free, own ? "heap size − used" : "estimated");
+    bar = seg(slots, "--c1", "Connection-slot tables") + cats.map(([k, v]) => seg(v, catColor(k), k)).join("");
+    legend = sw("--c1", B(slots), `Connection slots: ${kb(slots)}`) +
+      cats.map(([k, v]) => sw(catColor(k), B(v), `${esc(k)}: ${kb(v)}`)).join("") +
+      sw("--track", B(free), `Free: ${kb(free)}`);
+    const blocks = (st.blocks || []).map(b => `<tr><td>${esc(b.label)}</td><td>${esc(b.category)}</td>
+      <td class="num">${b.blocks}</td><td class="num">${b.bytes.toLocaleString()}</td></tr>`).join("");
+    startup = `<h4>Other start-up allocations (${where})</h4><table>` +
+      cats.map(([k, v]) => row(`<span class="sw" style="background:var(${catColor(k)})"></span>${esc(k)}`, v,
+        `${(100 * v / st.startup).toFixed(0)}%`)).join("") + row("Total", st.startup, "", ' class="total"') + `</table>
+      <details><summary>Heap blocks at idle (${esc(st.board)}, ${st.max_conns} slots, ${B(st.used)} used)</summary><table>
+      <tr><th>Block</th><th>Category</th><th class="num">Blocks</th><th class="num">Bytes</th></tr>${blocks}</table>
+      <div class="note">${esc(st.description || "")} Measured ${esc(st.measured || "")}${st.sdk ? ", SDK " + esc(st.sdk) : ""}.
+      Bytes include the 4-byte heap header of each block.</div></details>`;
+  } else if (meas) {
+    const other = Math.max(meas.used - reserveEst, 0);
+    free = meas.free;
+    base += row("Reserved for connections at start-up", reserveEst, `estimated: ${n} × ${B(cs.reserved_per_slot)}`) +
+      row("Baseline used at idle", meas.used, `measured, ${pct(meas.used, meas.total)} of heap`, ' class="total"') +
+      row("&nbsp;&nbsp;of which other start-up use", other, "measured − estimated reserve") +
+      row("Free at idle", meas.free, "measured");
+    bar = seg(reserveEst, "--c1", "Connection slots (estimated)") + seg(other, "--c2", "Other start-up use (measured)");
+    legend = sw("--c1", B(reserveEst), `Connection slots: ${kb(reserveEst)}`) +
+      sw("--c2", B(other), `Other start-up use: ${kb(other)}`) + sw("--track", B(free), `Free at idle: ${kb(free)}`);
+  } else {
+    free = Math.max(heap - reserveEst, 0);
+    base += row("Reserved for connections at start-up", reserveEst, `estimated: ${n} × ${B(cs.reserved_per_slot)}`) +
+      row("Free after connection reserve", heap - reserveEst,
+        "estimated; other start-up allocations not measured for this example");
+    bar = seg(reserveEst, "--c1", "Connection slots (estimated)");
+    legend = sw("--c1", B(reserveEst), `Connection slots: ${kb(reserveEst)}`) +
+      sw("--track", B(free), `Free (est.): ${kb(free)}`);
+  }
+
+  const perConn = cs ? `<h4>Per connection (estimated)</h4><table>
+    ${row("Reserved per slot", cs.reserved_per_slot, "taken at start-up, used or not")}
+    ${row("Allocated per open link", cs.connected, "freed on disconnect")}
+    ${row("Steady cost of one connection", cs.steady_per_connection, "reserved + per link", ' class="total"')}
+    ${row("Held while any link is up", cs.first_link, "once, not per link")}
+    ${row("Transient peak per link", cs.transient_peak, "pairing, full-MTU message")}
+    ${row("Shared LL TX pool", cs.shared_tx_pool, "all links, allocated as data is sent")}</table>` : "";
+
+  const items = cs ? `<details><summary>Estimate line items</summary><table>
+    <tr><th>Bucket</th><th>Item</th><th class="num">Bytes</th><th>Basis</th></tr>` +
+    c.items.map(i => `<tr><td>${esc(i.bucket)}</td><td>${esc(i.name)}</td><td class="num">${i.bytes.toLocaleString()}</td>
+      <td class="basis">${esc(i.basis)}</td></tr>`).join("") + `</table></details>` : "";
+
+  let hw = "";
+  if (h) {
+    const builds = Object.entries(h.idle_by_max_conns || {}).sort((a, b) => a[0] - b[0]);
+    const links = (role) => Object.entries((h.links || {})[role] || {}).map(([k, v]) => `${k}: ${B(v)}`).join(", ");
+    hw = `<details><summary>Heap vs. connection slots on hardware (${esc(h.measured)})</summary><table>
+      <tr><th class="num">Slots</th><th class="num">Used at idle</th><th class="num">Free at idle</th></tr>` +
+      builds.map(([k, v]) => `<tr><td class="num">${k}</td><td class="num">${B(v.used)}</td><td class="num">${B(v.free)}</td></tr>`).join("") +
+      `</table><div class="note">Measured per slot: ${B(h.per_slot)}. Heap drop opening links 1, 2, 3: central ${links("central")};
+      peripheral ${links("peripheral")}. ${esc(h.description || "")} ${h.sdk ? "SDK " + esc(h.sdk) + "." : ""}</div></details>`;
+  }
+  const warn = !cs || c.items.some(i => i.name.startsWith("stack library")) ? "" :
+    `<div class="note">No hardware calibration for this device family: reserved per slot may read ~135–200 B low.</div>`;
+  return `<div class="card wide"><h3>BLE heap at idle</h3>
+    <div class="bar">${bar}</div><div class="legend">${legend}</div>
+    <details><summary>Details</summary>
+    <table>${base}</table>${startup}${perConn}${warn}${items}${hw}
+    <div class="note">Per-connection figures from <code>conn_heap_estimate.py</code>: struct sizes for this build,
+      calibrated against heap measured on hardware. Start-up allocations are read from the heap of a running board.</div>
+    </details></div>`;
 }
 """
 
@@ -843,6 +1047,8 @@ function render() {
       ${stat("SRAM static", kb(e.ram.static), `${pct(e.ram.static, e.ram.total)} of ${kb(e.ram.total)}`, bar(e.ram, DATA.ram_categories))}
       ${stat("Heap", kb(heap + rtosHeap), [heap && "BLE heap " + kb(heap) + (e.ram.heap_note ? " (auto-sized)" : ""),
         rtosHeap && "FreeRTOS heap " + kb(rtosHeap)].filter(Boolean).join(" · ") || "none")}
+      ${e.conn && e.conn.summary ? stat("BLE heap / connection", B(e.conn.summary.steady_per_connection),
+        `estimated · ${e.conn.max_conns} slot${e.conn.max_conns === 1 ? "" : "s"} reserve ${kb(e.conn.summary.reserved_all_slots)}`) : ""}
     </div>
     <div class="legend">${legendHtml(DATA.flash_categories, "Flash:")}</div>
     <div class="legend">${legendHtml(DATA.ram_categories, "SRAM:")}</div>
@@ -881,6 +1087,7 @@ __META__
       <th class="bars">Flash breakdown</th>
       <th data-sort="ramstatic" class="num">SRAM static</th>
       <th data-sort="heap" class="num">Heap</th>
+      <th data-sort="conn" class="num" title="Estimated steady heap cost of one BLE connection">Heap / conn</th>
       <th class="bars">SRAM breakdown</th>
     </tr></thead>
     <tbody id="rows"></tbody>
@@ -896,7 +1103,13 @@ const keyFn = {
   flash: e => e.flash.used,
   ramstatic: e => e.ram.static,
   heap: e => e.ram.breakdown.heap || 0,
+  conn: e => (e.conn && e.conn.summary) ? e.conn.summary.steady_per_connection : -1,
 };
+function connCell(e) {
+  const s = e.conn && e.conn.summary;
+  return s ? `${B(s.steady_per_connection)}<br><span class="pct">${e.conn.max_conns} slot${e.conn.max_conns === 1 ? "" : "s"}</span>`
+           : `<span class="pct">—</span>`;
+}
 const pageUrl = e => `${encodeURIComponent(e.board)}/${encodeURIComponent(e.example)}/index.html#` +
   `${encodeURIComponent(e.rtos)}/${encodeURIComponent(e.toolchain)}`;
 function render() {
@@ -907,7 +1120,7 @@ function render() {
   list.sort((x, y) => { const a = keyFn[sortKey](x), c = keyFn[sortKey](y); return (a > c ? 1 : a < c ? -1 : 0) * sortDir; });
   shown = list;
   const tb = $("#rows");
-  if (!list.length) { tb.innerHTML = `<tr><td colspan="6" class="empty">No examples match.</td></tr>`; return; }
+  if (!list.length) { tb.innerHTML = `<tr><td colspan="7" class="empty">No examples match.</td></tr>`; return; }
   tb.innerHTML = list.map((e, i) => `
     <tr class="row" data-i="${i}">
       <td class="name"><a href="${pageUrl(e)}">${esc(e.example)}</a><small>${esc(e.board)} · ${esc(e.rtos)} · ${esc(e.toolchain)}</small></td>
@@ -915,9 +1128,10 @@ function render() {
       <td class="bars">${bar(e.flash, DATA.flash_categories)}</td>
       <td class="num">${kb(e.ram.static)}<br>${pct(e.ram.static, e.ram.total)}</td>
       <td class="num">${kb(e.ram.breakdown.heap || 0)}</td>
+      <td class="num">${connCell(e)}</td>
       <td class="bars">${bar(e.ram, DATA.ram_categories)}</td>
     </tr>
-    <tr class="detail" hidden><td colspan="6"><div class="detailwrap"></div></td></tr>`).join("");
+    <tr class="detail" hidden><td colspan="7"><div class="detailwrap"></div></td></tr>`).join("");
 }
 $("#legend-flash").innerHTML = legendHtml(DATA.flash_categories, "Flash:");
 $("#legend-ram").innerHTML = legendHtml(DATA.ram_categories, "SRAM:");
@@ -1085,6 +1299,9 @@ def main(argv=None) -> int:
     c.add_argument("-o", "--output", required=True, help="JSON file to write")
     c.add_argument("--toolchain", help="only include maps under this toolchain directory (e.g. ticlang)")
     c.add_argument("--sdk", help="SDK name/version the examples were built against")
+    c.add_argument("--conn-estimate", help="conn_heap_estimate.py --json output to attach to each example")
+    c.add_argument("--hil-baseline", help="hardware-measured idle heap data (.github/data/hil_heap_baseline.json)")
+    c.add_argument("--hil-census", help="start-up heap contents read on hardware (.github/data/hil_heap_census.json)")
     c.set_defaults(func=cmd_collect)
 
     s = sub.add_parser("site", help="build the static site from JSON summaries")
