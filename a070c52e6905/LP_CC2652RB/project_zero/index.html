@@ -133,6 +133,9 @@ tr.detail > td { background: var(--bg); padding: 14px 16px 18px; }
 .note { color: var(--muted); font-size: 12px; margin-top: 6px; overflow-wrap: anywhere; }
 details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 8px; }
 .empty { padding: 32px; text-align: center; color: var(--muted); }
+.card .bar { margin: 4px 0 8px; height: 14px; }
+.card h4 { margin: 12px 0 4px; font-size: 13px; }
+.basis { color: var(--muted); font-size: 12px; }
 @media (max-width: 760px) {
   .bars { display: none; }
   th, td { padding: 6px 6px; }
@@ -160,10 +163,12 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
 <p class="note">SRAM static = .data + .bss + task stacks + system stack + vectors + DMA tables
   (excludes the BLE heap and the FreeRTOS heap).
   The BLE heap is auto-sized to the SRAM left between <code>heapStart</code> and <code>heapEnd</code>,
-  so SRAM normally reads as fully allocated.</p>
+  so SRAM normally reads as fully allocated.
+  Heap / conn = estimated heap cost of one BLE connection (<code>conn_heap_estimate.py</code>,
+  calibrated on hardware); most of it is reserved at start-up for every connection slot.</p>
 </main>
 <script>
-const DATA = {"flash_categories":[["code","Code"],["const","Constant data"],["init","Init data (.cinit)"],["vectors","Vector table"],["nv","NV storage"],["header","Image header"],["ccfg","CCFG"],["other","Other"]],"ram_categories":[["data",".data"],["bss",".bss"],["task_stacks","Task stacks"],["system_stack","System stack"],["heap","Heap"],["rtos_heap","RTOS heap (FreeRTOS)"],["vectors","RAM vectors"],["dma","DMA tables"],["other","Other"]],"variants":[{"board":"LP_CC2652RB","stack":"ble5stack","example":"project_zero","rtos":"tirtos7","toolchain":"ticlang","path":"ti/examples/rtos/LP_CC2652RB/ble5stack/project_zero/tirtos7/ticlang/project_zero.map","sdk":"simplelink_cc13xx_cc26xx_sdk 8.33.00.16","flash":{"total":352256,"used":163679,"regions":["FLASH_IMG_HDR","ENTRY","FLASH"],"breakdown":{"code":132480,"const":13086,"init":1528,"vectors":60,"nv":16384,"header":141,"ccfg":0,"other":0}},"ram":{"total":78157,"used":75024,"static":15080,"regions":["RTOS_SRAM","SRAM"],"breakdown":{"data":4445,"bss":6483,"task_stacks":2816,"system_stack":1024,"heap":59944,"rtos_heap":0,"vectors":216,"dma":96,"other":0},"heap_note":"auto-sized: all SRAM between heapStart and heapEnd","rtos_heap_note":null,"task_stacks":[{"name":"appTaskStack","size":2048},{"name":"ti_sysbios_knl_Idle_taskStack","size":768}]},"regions":[{"name":"FLASH_IMG_HDR","origin":0,"length":144,"linker_used":141,"attr":"R X"},{"name":"ENTRY","origin":144,"length":64,"linker_used":60,"attr":"R X"},{"name":"FLASH","origin":208,"length":352048,"linker_used":163478,"attr":"R X"},{"name":"RTOS_SRAM","origin":536870912,"length":300,"linker_used":0,"attr":"RW X"},{"name":"SRAM","origin":536874975,"length":77857,"linker_used":15160,"attr":"RW X"}],"sections":[{"name":".image_header","region":"FLASH_IMG_HDR","addr":0,"size":141,"category":"header"},{"name":".resetVecs","region":"ENTRY","addr":144,"size":60,"category":"vectors"},{"name":".log_data","region":"FLASH","addr":208,"size":8,"category":"const"},{"name":".text","region":"FLASH","addr":224,"size":132480,"category":"code"},{"name":".rodata","region":"FLASH","addr":132704,"size":13078,"category":"const"},{"name":".cinit","region":"FLASH","addr":145784,"size":1528,"category":"init"},{"name":".TI.bound:flashBuf0","region":"FLASH","addr":294912,"size":16384,"category":"nv"},{"name":".TI.bound:dmaUart0RxControlTableEntry","region":"SRAM","addr":536877072,"size":16,"category":"dma"},{"name":".TI.bound:dmaUart0TxControlTableEntry","region":"SRAM","addr":536877088,"size":16,"category":"dma"},{"name":".TI.bound:dmaSpi0RxControlTableEntry","region":"SRAM","addr":536877104,"size":16,"category":"dma"},{"name":".TI.bound:dmaSpi0TxControlTableEntry","region":"SRAM","addr":536877120,"size":16,"category":"dma"},{"name":".TI.bound:dmaSpi0RxAltControlTableEntry","region":"SRAM","addr":536877616,"size":16,"category":"dma"},{"name":".TI.bound:dmaSpi0TxAltControlTableEntry","region":"SRAM","addr":536877632,"size":16,"category":"dma"},{"name":".data","region":"SRAM","addr":536877824,"size":4445,"category":"data"},{"name":".bss","region":"SRAM","addr":536882272,"size":9299,"category":"bss"},{"name":".ramVecs","region":"SRAM","addr":536891648,"size":216,"category":"vectors"},{"name":".stack","region":"SRAM","addr":536951808,"size":1024,"category":"system_stack"}]}],"rtoses":["tirtos7"],"toolchains":["ticlang"],"labels":{"rtos":{"tirtos7":"TI-RTOS 7","freertos":"FreeRTOS","nortos":"No RTOS"},"toolchain":{"ticlang":"TI Clang","gcc":"GCC","iar":"IAR"}}};
+const DATA = {"flash_categories":[["code","Code"],["const","Constant data"],["init","Init data (.cinit)"],["vectors","Vector table"],["nv","NV storage"],["header","Image header"],["ccfg","CCFG"],["other","Other"]],"ram_categories":[["data",".data"],["bss",".bss"],["task_stacks","Task stacks"],["system_stack","System stack"],["heap","Heap"],["rtos_heap","RTOS heap (FreeRTOS)"],["vectors","RAM vectors"],["dma","DMA tables"],["other","Other"]],"variants":[{"board":"LP_CC2652RB","stack":"ble5stack","example":"project_zero","rtos":"tirtos7","toolchain":"ticlang","path":"ti/examples/rtos/LP_CC2652RB/ble5stack/project_zero/tirtos7/ticlang/project_zero.map","sdk":"simplelink_cc13xx_cc26xx_sdk 8.33.00.16","flash":{"total":352256,"used":163679,"regions":["FLASH_IMG_HDR","ENTRY","FLASH"],"breakdown":{"code":132480,"const":13086,"init":1528,"vectors":60,"nv":16384,"header":141,"ccfg":0,"other":0}},"ram":{"total":78157,"used":75024,"static":15080,"regions":["RTOS_SRAM","SRAM"],"breakdown":{"data":4445,"bss":6483,"task_stacks":2816,"system_stack":1024,"heap":59944,"rtos_heap":0,"vectors":216,"dma":96,"other":0},"heap_note":"auto-sized: all SRAM between heapStart and heapEnd","rtos_heap_note":null,"task_stacks":[{"name":"appTaskStack","size":2048},{"name":"ti_sysbios_knl_Idle_taskStack","size":768}]},"regions":[{"name":"FLASH_IMG_HDR","origin":0,"length":144,"linker_used":141,"attr":"R X"},{"name":"ENTRY","origin":144,"length":64,"linker_used":60,"attr":"R X"},{"name":"FLASH","origin":208,"length":352048,"linker_used":163478,"attr":"R X"},{"name":"RTOS_SRAM","origin":536870912,"length":300,"linker_used":0,"attr":"RW X"},{"name":"SRAM","origin":536874975,"length":77857,"linker_used":15160,"attr":"RW X"}],"sections":[{"name":".image_header","region":"FLASH_IMG_HDR","addr":0,"size":141,"category":"header"},{"name":".resetVecs","region":"ENTRY","addr":144,"size":60,"category":"vectors"},{"name":".log_data","region":"FLASH","addr":208,"size":8,"category":"const"},{"name":".text","region":"FLASH","addr":224,"size":132480,"category":"code"},{"name":".rodata","region":"FLASH","addr":132704,"size":13078,"category":"const"},{"name":".cinit","region":"FLASH","addr":145784,"size":1528,"category":"init"},{"name":".TI.bound:flashBuf0","region":"FLASH","addr":294912,"size":16384,"category":"nv"},{"name":".TI.bound:dmaUart0RxControlTableEntry","region":"SRAM","addr":536877072,"size":16,"category":"dma"},{"name":".TI.bound:dmaUart0TxControlTableEntry","region":"SRAM","addr":536877088,"size":16,"category":"dma"},{"name":".TI.bound:dmaSpi0RxControlTableEntry","region":"SRAM","addr":536877104,"size":16,"category":"dma"},{"name":".TI.bound:dmaSpi0TxControlTableEntry","region":"SRAM","addr":536877120,"size":16,"category":"dma"},{"name":".TI.bound:dmaSpi0RxAltControlTableEntry","region":"SRAM","addr":536877616,"size":16,"category":"dma"},{"name":".TI.bound:dmaSpi0TxAltControlTableEntry","region":"SRAM","addr":536877632,"size":16,"category":"dma"},{"name":".data","region":"SRAM","addr":536877824,"size":4445,"category":"data"},{"name":".bss","region":"SRAM","addr":536882272,"size":9299,"category":"bss"},{"name":".ramVecs","region":"SRAM","addr":536891648,"size":216,"category":"vectors"},{"name":".stack","region":"SRAM","addr":536951808,"size":1024,"category":"system_stack"}],"conn":{"status":"ok","error":"","max_conns":2,"device_family_id":5,"summary":{"reserved_per_slot":850,"connected":72,"steady_per_connection":922,"first_link":224,"transient_peak":964,"shared_tx_pool":2050,"reserved_all_slots":1700},"items":[{"bucket":"reserved","name":"LL connection state (llConnState_t)","bytes":418,"basis":"inferred"},{"bucket":"reserved","name":"LL connection extra params (llConnExtParam_t)","bytes":62,"basis":"inferred"},{"bucket":"reserved","name":"LL scheduler task (taskInfo_t)","bytes":30,"basis":"inferred"},{"bucket":"reserved","name":"stack library, unattributed per-slot allocations","bytes":194,"basis":"measured"},{"bucket":"first_link","name":"held while any link is up (first link only)","bytes":224,"basis":"measured"},{"bucket":"reserved","name":"linkDB (linkDBItem_t)","bytes":54,"basis":"inferred"},{"bucket":"reserved","name":"linkDB (linkDBExtraItem_t)","bytes":4,"basis":"inferred"},{"bucket":"reserved","name":"linkDB (linkDBLocalAddrDuringConnEst_t)","bytes":8,"basis":"inferred"},{"bucket":"reserved","name":"GATT server info (gattServerInfo_t)","bytes":8,"basis":"inferred"},{"bucket":"reserved","name":"GATT client info (gattClientInfo_t)","bytes":42,"basis":"inferred"},{"bucket":"reserved","name":"CCCD table in ti/ble5stack/profiles/project_zero/button_service.c","bytes":6,"basis":"source"},{"bucket":"reserved","name":"CCCD table in ti/ble5stack/profiles/project_zero/button_service.c","bytes":6,"basis":"source"},{"bucket":"reserved","name":"CCCD table in ti/ble5stack/profiles/project_zero/data_service.c","bytes":6,"basis":"source"},{"bucket":"reserved","name":"CCCD table in ti/ble5stack/profiles/oad/cc26xx/oad.c","bytes":6,"basis":"source"},{"bucket":"reserved","name":"CCCD table in ti/ble5stack/profiles/oad/cc26xx/oad.c","bytes":6,"basis":"source"},{"bucket":"connected","name":"app: ProjectZero_addConn(): sizeof(Clock_Struct)","bytes":40,"basis":"source"},{"bucket":"connected","name":"LTK/encryption params (encParams_t)","bytes":32,"basis":"inferred"},{"bucket":"transient","name":"pairing: SM state and keys","bytes":660,"basis":"inferred"},{"bucket":"transient","name":"pairing: bond manager queue node and CCCD save","bytes":48,"basis":"source"},{"bucket":"transient","name":"one full-MTU ATT message (MTU 247)","bytes":256,"basis":"assumed"},{"bucket":"shared","name":"LL TX PDU pool (5 x 251 B)","bytes":2050,"basis":"source"}]},"startup":{"sdk":"simplelink_cc13xx_cc26xx_sdk 8.33","description":"ICall heap contents read over JTAG after boot: each example runs ~5 s (advertising/idle, 0 links), is paused, and its SRAM is dumped. Blocks are named by the static variable (or task) that points at them. host_test is captured before the HCI host initialises GAP.","board":"CC26X2R1_LAUNCHXL","example":"project_zero","rtos":"tirtos7","device_family_id":5,"max_conns":2,"heap_total":59944,"used":9752,"per_slot_tables":2056,"startup":7696,"categories":{"Task stacks":4100,"BLE controller":1396,"RTOS / POSIX objects":1092,"BLE host":776,"ICall / OSAL":132,"Application / other":128,"Drivers":72},"blocks":[{"label":"BLE stack task: stack","category":"Task stacks","per_slot":false,"bytes":4100,"blocks":1},{"label":"LL connection table","category":"Connection slots","per_slot":true,"bytes":836,"blocks":1},{"label":"Mailbox / POSIX message queue (linked block)","category":"RTOS / POSIX objects","per_slot":false,"bytes":772,"blocks":1},{"label":"LL resolving list","category":"BLE controller","per_slot":false,"bytes":336,"blocks":1},{"label":"LL filter accept list","category":"BLE controller","per_slot":false,"bytes":308,"blocks":1},{"label":"LL filter accept list (scanner)","category":"BLE controller","per_slot":false,"bytes":308,"blocks":1},{"label":"LL scheduler task list","category":"Connection slots","per_slot":true,"bytes":200,"blocks":1},{"label":"RF command pool","category":"BLE controller","per_slot":false,"bytes":192,"blocks":1},{"label":"advertising set","category":"BLE host","per_slot":false,"bytes":192,"blocks":1},{"label":"GAP advertising host info","category":"BLE host","per_slot":false,"bytes":164,"blocks":1},{"label":"L2CAP channels","category":"Connection slots","per_slot":true,"bytes":164,"blocks":1},{"label":"GATT client info","category":"Connection slots","per_slot":true,"bytes":124,"blocks":1},{"label":"GATT prepare-write queue (linked block)","category":"Connection slots","per_slot":true,"bytes":124,"blocks":1},{"label":"llConnExtParam","category":"Connection slots","per_slot":true,"bytes":124,"blocks":1},{"label":"Mailbox / POSIX message queue","category":"RTOS / POSIX objects","per_slot":false,"bytes":108,"blocks":1},{"label":"link database","category":"Connection slots","per_slot":true,"bytes":108,"blocks":1},{"label":"pServiceList (linked block)","category":"BLE host","per_slot":false,"bytes":96,"blocks":6},{"label":"serviceCBsList (linked block)","category":"BLE host","per_slot":false,"bytes":96,"blocks":6},{"label":"BLE stack task: task object","category":"RTOS / POSIX objects","per_slot":false,"bytes":92,"blocks":1},{"label":"LL CTE (direction finding) state","category":"Connection slots","per_slot":true,"bytes":92,"blocks":1},{"label":"bond records (app)","category":"Application / other","per_slot":false,"bytes":84,"blocks":1},{"label":"linkParam","category":"Connection slots","per_slot":true,"bytes":68,"blocks":1},{"label":"linkCmd","category":"Connection slots","per_slot":true,"bytes":60,"blocks":1},{"label":"advertising set (linked block)","category":"BLE host","per_slot":false,"bytes":56,"blocks":1},{"label":"L2CAP PSM table","category":"BLE host","per_slot":false,"bytes":52,"blocks":1},{"label":"LL RX ring buffer","category":"BLE controller","per_slot":false,"bytes":52,"blocks":1},{"label":"llUserConfig (linked block)","category":"BLE controller","per_slot":false,"bytes":52,"blocks":1},{"label":"ICall_tasks","category":"ICall / OSAL","per_slot":false,"bytes":48,"blocks":2},{"label":"LL extended scan info","category":"BLE controller","per_slot":false,"bytes":44,"blocks":1},{"label":"POSIX message queue","category":"RTOS / POSIX objects","per_slot":false,"bytes":40,"blocks":1},{"label":"PowerCC26X2_module","category":"Drivers","per_slot":false,"bytes":40,"blocks":1},{"label":"txDataQ","category":"Connection slots","per_slot":true,"bytes":36,"blocks":1},{"label":"BIOS_rtsGate","category":"RTOS / POSIX objects","per_slot":false,"bytes":32,"blocks":1},{"label":"LL extended initiator info","category":"BLE controller","per_slot":false,"bytes":32,"blocks":1},{"label":"PKAResourceCC26XX_accessSemaphore","category":"RTOS / POSIX objects","per_slot":false,"bytes":32,"blocks":1},{"label":"uart2CC26X2Objects","category":"Drivers","per_slot":false,"bytes":32,"blocks":1},{"label":"oadCCCDTable","category":"Application / other","per_slot":false,"bytes":28,"blocks":1},{"label":"pSmResponderCBs","category":"BLE host","per_slot":false,"bytes":28,"blocks":1},{"label":"GATT server info","category":"Connection slots","per_slot":true,"bytes":24,"blocks":1},{"label":"osal_dispatch_entities","category":"ICall / OSAL","per_slot":false,"bytes":24,"blocks":1},{"label":"tasksEvents","category":"ICall / OSAL","per_slot":false,"bytes":24,"blocks":1},{"label":"GATT prepare-write queue","category":"Connection slots","per_slot":true,"bytes":20,"blocks":1},{"label":"pNextAdvSet","category":"BLE host","per_slot":false,"bytes":20,"blocks":1},{"label":"rxDataQ","category":"BLE controller","per_slot":false,"bytes":20,"blocks":1},{"label":"timerHead","category":"ICall / OSAL","per_slot":false,"bytes":20,"blocks":1},{"label":"POSIX message queue (linked block)","category":"RTOS / POSIX objects","per_slot":false,"bytes":16,"blocks":1},{"label":"bondsToDelete","category":"BLE host","per_slot":false,"bytes":16,"blocks":1},{"label":"dtmInfo","category":"BLE controller","per_slot":false,"bytes":16,"blocks":1},{"label":"gapBond_lruBondList","category":"BLE host","per_slot":false,"bytes":16,"blocks":1},{"label":"osal_timerid_msec_timer","category":"ICall / OSAL","per_slot":false,"bytes":16,"blocks":1},{"label":"pServiceList","category":"BLE host","per_slot":false,"bytes":16,"blocks":1},{"label":"serviceCBsList","category":"BLE host","per_slot":false,"bytes":16,"blocks":1},{"label":"bs_BUTTON0Config","category":"Connection slots","per_slot":true,"bytes":12,"blocks":1},{"label":"bs_BUTTON1Config","category":"Connection slots","per_slot":true,"bytes":12,"blocks":1},{"label":"ds_StreamConfig","category":"Connection slots","per_slot":true,"bytes":12,"blocks":1},{"label":"hOadQ","category":"Application / other","per_slot":false,"bytes":12,"blocks":1},{"label":"indCharCfg","category":"Connection slots","per_slot":true,"bytes":12,"blocks":1},{"label":"llUserConfig","category":"Connection slots","per_slot":true,"bytes":12,"blocks":1},{"label":"pOverrides_bleCommon","category":"BLE controller","per_slot":false,"bytes":12,"blocks":1},{"label":"pOverrides_bleCommon (linked block)","category":"BLE controller","per_slot":false,"bytes":12,"blocks":1},{"label":"pRfPathComp","category":"BLE controller","per_slot":false,"bytes":12,"blocks":1},{"label":"activeConns","category":"Connection slots","per_slot":true,"bytes":8,"blocks":1},{"label":"llCurrentMappedChan","category":"Connection slots","per_slot":true,"bytes":8,"blocks":1},{"label":"pGapPeripheralConnCBs","category":"BLE host","per_slot":false,"bytes":8,"blocks":1},{"label":"(no static referrer)","category":"Application / other","per_slot":false,"bytes":4,"blocks":1}],"measured":"2026-12-08","provenance":{"sdk":"simplelink_cc13xx_cc26xx_sdk 8.33.00.16","source_tree":"4f900b981e0b1cc9a575fcbe34f4795873aeff81","tools":{"ticlang":"4.0.4.LTS","sysconfig":"1.26.1"},"config":{"max_conns":2,"max_num_pdu":5,"max_pdu_size":251,"heapmgr":128,"gatt_no_client":false,"bond_mgr":true,"char_cfg_max":4,"sc":true,"device_family_id":5}},"estimate":{"reserved_per_slot":850,"connected":72,"steady_per_connection":922,"first_link":224,"transient_peak":964,"shared_tx_pool":2050,"reserved_all_slots":1700,"items":[{"bucket":"reserved","name":"LL connection state (llConnState_t)","bytes":418,"basis":"inferred"},{"bucket":"reserved","name":"LL connection extra params (llConnExtParam_t)","bytes":62,"basis":"inferred"},{"bucket":"reserved","name":"LL scheduler task (taskInfo_t)","bytes":30,"basis":"inferred"},{"bucket":"reserved","name":"stack library, unattributed per-slot allocations","bytes":194,"basis":"measured"},{"bucket":"reserved","name":"linkDB (linkDBItem_t)","bytes":54,"basis":"inferred"},{"bucket":"reserved","name":"linkDB (linkDBExtraItem_t)","bytes":4,"basis":"inferred"},{"bucket":"reserved","name":"linkDB (linkDBLocalAddrDuringConnEst_t)","bytes":8,"basis":"inferred"},{"bucket":"reserved","name":"GATT server info (gattServerInfo_t)","bytes":8,"basis":"inferred"},{"bucket":"reserved","name":"GATT client info (gattClientInfo_t)","bytes":42,"basis":"inferred"},{"bucket":"reserved","name":"CCCD table in ti/ble5stack/profiles/project_zero/button_service.c","bytes":6,"basis":"source"},{"bucket":"reserved","name":"CCCD table in ti/ble5stack/profiles/project_zero/button_service.c","bytes":6,"basis":"source"},{"bucket":"reserved","name":"CCCD table in ti/ble5stack/profiles/project_zero/data_service.c","bytes":6,"basis":"source"},{"bucket":"reserved","name":"CCCD table in ti/ble5stack/profiles/oad/cc26xx/oad.c","bytes":6,"basis":"source"},{"bucket":"reserved","name":"CCCD table in ti/ble5stack/profiles/oad/cc26xx/oad.c","bytes":6,"basis":"source"}]},"source":"extrapolated"}}],"rtoses":["tirtos7"],"toolchains":["ticlang"],"labels":{"rtos":{"tirtos7":"TI-RTOS 7","freertos":"FreeRTOS","nortos":"No RTOS"},"toolchain":{"ticlang":"TI Clang","gcc":"GCC","iar":"IAR"}}};
 
 const COLORS = ["--c1","--c2","--c3","--c4","--c5","--c6","--c7","--c8"];
 // "Other" is always the last category and always grey.
@@ -215,6 +220,7 @@ function detail(e) {
     e.sections.map(s => `<tr><td><code>${esc(s.name)}</code></td><td>${esc(s.region)}</td><td>${esc(s.category)}</td>
       <td class="addr"><code>${hex(s.addr)}</code></td><td class="num">${s.size.toLocaleString()}</td></tr>`).join("") + "</table>";
   return `<div class="grid">
+    ${heapCard(e)}
     <div class="card"><h3>Flash</h3>${catTable(e.flash, DATA.flash_categories)}</div>
     <div class="card"><h3>SRAM</h3>${catTable(e.ram, DATA.ram_categories)}
       ${e.ram.heap_note ? `<div class="note">Heap ${esc(e.ram.heap_note)}.</div>` : ""}
@@ -225,6 +231,111 @@ function detail(e) {
       <details><summary>Output sections</summary>${sections}</details>
       <div class="note"><code>${esc(e.path)}</code></div></div>
   </div>`;
+}
+
+// BLE heap at idle: connection-slot tables, other start-up allocations (by
+// category, from the HIL heap census where there is one) and free.
+const B = (n) => `${Math.round(n).toLocaleString()} B`;
+const STARTUP_CATS = ["Task stacks", "BLE controller", "BLE host", "RTOS / POSIX objects", "ICall / OSAL",
+                      "Drivers", "Application / other"];
+const catColor = (k) => `--c${2 + Math.max(STARTUP_CATS.indexOf(k), 0) % 7}`;
+function heapCard(e) {
+  const c = e.conn, h = e.hil, st = e.startup, heap = e.ram.breakdown.heap || 0;
+  if (!c && !h && !st) return "";
+  const cs = c && c.status === "ok" && c.summary ? c.summary : null;
+  if (!cs && !st) {
+    return `<div class="card wide"><h3>BLE heap</h3><div class="note">No per-connection estimate${
+      c ? `: ${esc(c.status)}${c.error ? " (" + esc(c.error) + ")" : ""}` : ""}.</div></div>`;
+  }
+  const n = cs ? c.max_conns : st.max_conns;
+  const reserveEst = cs ? cs.reserved_all_slots : null;
+  const meas = !st && h && h.idle_by_max_conns && h.idle_by_max_conns[String(n)];
+  const row = (label, v, extra = "", cls = "") =>
+    `<tr${cls}><td>${label}</td><td class="num" title="${Math.round(v).toLocaleString()} bytes">${B(v)}</td><td class="basis">${extra}</td></tr>`;
+  const seg = (v, col, label) => v > 0 && heap
+    ? `<i style="width:${(100 * v / heap).toFixed(2)}%;background:var(${col})" title="${esc(label)}: ${B(v)}"></i>` : "";
+  const sw = (col, title, text) => `<span style="--sw:var(${col})" title="${title}">${text}</span>`;
+
+  let base = row("Heap size (auto-sized)", heap, "from the map file") +
+    `<tr><td>Connection slots (<code>MAX_NUM_BLE_CONNS</code>)</td><td class="num">${n}</td><td></td></tr>`;
+  let bar = "", legend = "", startup = "", free;
+  if (st) {
+    const own = st.source === "measured";
+    const where = own ? `measured on this board` : `measured on ${esc(st.board)} (same stack library)`;
+    const slots = own || reserveEst == null ? st.per_slot_tables : reserveEst;
+    const cats = Object.entries(st.categories || {});
+    free = Math.max(heap - slots - st.startup, 0);
+    base += row("Connection-slot tables", slots, own || reserveEst == null
+        ? `measured: tables sized by <code>MAX_NUM_BLE_CONNS</code> (${n} slots)`
+        : `estimated: ${n} × ${B(cs.reserved_per_slot)}`) +
+      row("Other start-up allocations", st.startup, where) +
+      row("Used at idle", slots + st.startup, own ? "measured" : "estimated reserve + measured start-up", ' class="total"') +
+      row("Free at idle", free, own ? "heap size − used" : "estimated");
+    bar = seg(slots, "--c1", "Connection-slot tables") + cats.map(([k, v]) => seg(v, catColor(k), k)).join("");
+    legend = sw("--c1", B(slots), `Connection slots: ${kb(slots)}`) +
+      cats.map(([k, v]) => sw(catColor(k), B(v), `${esc(k)}: ${kb(v)}`)).join("") +
+      sw("--track", B(free), `Free: ${kb(free)}`);
+    const blocks = (st.blocks || []).map(b => `<tr><td>${esc(b.label)}</td><td>${esc(b.category)}</td>
+      <td class="num">${b.blocks}</td><td class="num">${b.bytes.toLocaleString()}</td></tr>`).join("");
+    startup = `<h4>Other start-up allocations (${where})</h4><table>` +
+      cats.map(([k, v]) => row(`<span class="sw" style="background:var(${catColor(k)})"></span>${esc(k)}`, v,
+        `${(100 * v / st.startup).toFixed(0)}%`)).join("") + row("Total", st.startup, "", ' class="total"') + `</table>
+      <details><summary>Heap blocks at idle (${esc(st.board)}, ${st.max_conns} slots, ${B(st.used)} used)</summary><table>
+      <tr><th>Block</th><th>Category</th><th class="num">Blocks</th><th class="num">Bytes</th></tr>${blocks}</table>
+      <div class="note">${esc(st.description || "")} Measured ${esc(st.measured || "")}${st.sdk ? ", SDK " + esc(st.sdk) : ""}.
+      Bytes include the 4-byte heap header of each block.</div></details>`;
+  } else if (meas) {
+    const other = Math.max(meas.used - reserveEst, 0);
+    free = meas.free;
+    base += row("Reserved for connections at start-up", reserveEst, `estimated: ${n} × ${B(cs.reserved_per_slot)}`) +
+      row("Baseline used at idle", meas.used, `measured, ${pct(meas.used, meas.total)} of heap`, ' class="total"') +
+      row("&nbsp;&nbsp;of which other start-up use", other, "measured − estimated reserve") +
+      row("Free at idle", meas.free, "measured");
+    bar = seg(reserveEst, "--c1", "Connection slots (estimated)") + seg(other, "--c2", "Other start-up use (measured)");
+    legend = sw("--c1", B(reserveEst), `Connection slots: ${kb(reserveEst)}`) +
+      sw("--c2", B(other), `Other start-up use: ${kb(other)}`) + sw("--track", B(free), `Free at idle: ${kb(free)}`);
+  } else {
+    free = Math.max(heap - reserveEst, 0);
+    base += row("Reserved for connections at start-up", reserveEst, `estimated: ${n} × ${B(cs.reserved_per_slot)}`) +
+      row("Free after connection reserve", heap - reserveEst,
+        "estimated; other start-up allocations not measured for this example");
+    bar = seg(reserveEst, "--c1", "Connection slots (estimated)");
+    legend = sw("--c1", B(reserveEst), `Connection slots: ${kb(reserveEst)}`) +
+      sw("--track", B(free), `Free (est.): ${kb(free)}`);
+  }
+
+  const perConn = cs ? `<h4>Per connection (estimated)</h4><table>
+    ${row("Reserved per slot", cs.reserved_per_slot, "taken at start-up, used or not")}
+    ${row("Allocated per open link", cs.connected, "freed on disconnect")}
+    ${row("Steady cost of one connection", cs.steady_per_connection, "reserved + per link", ' class="total"')}
+    ${row("Held while any link is up", cs.first_link, "once, not per link")}
+    ${row("Transient peak per link", cs.transient_peak, "pairing, full-MTU message")}
+    ${row("Shared LL TX pool", cs.shared_tx_pool, "all links, allocated as data is sent")}</table>` : "";
+
+  const items = cs ? `<details><summary>Estimate line items</summary><table>
+    <tr><th>Bucket</th><th>Item</th><th class="num">Bytes</th><th>Basis</th></tr>` +
+    c.items.map(i => `<tr><td>${esc(i.bucket)}</td><td>${esc(i.name)}</td><td class="num">${i.bytes.toLocaleString()}</td>
+      <td class="basis">${esc(i.basis)}</td></tr>`).join("") + `</table></details>` : "";
+
+  let hw = "";
+  if (h) {
+    const builds = Object.entries(h.idle_by_max_conns || {}).sort((a, b) => a[0] - b[0]);
+    const links = (role) => Object.entries((h.links || {})[role] || {}).map(([k, v]) => `${k}: ${B(v)}`).join(", ");
+    hw = `<details><summary>Heap vs. connection slots on hardware (${esc(h.measured)})</summary><table>
+      <tr><th class="num">Slots</th><th class="num">Used at idle</th><th class="num">Free at idle</th></tr>` +
+      builds.map(([k, v]) => `<tr><td class="num">${k}</td><td class="num">${B(v.used)}</td><td class="num">${B(v.free)}</td></tr>`).join("") +
+      `</table><div class="note">Measured per slot: ${B(h.per_slot)}. Heap drop opening links 1, 2, 3: central ${links("central")};
+      peripheral ${links("peripheral")}. ${esc(h.description || "")} ${h.sdk ? "SDK " + esc(h.sdk) + "." : ""}</div></details>`;
+  }
+  const warn = !cs || c.items.some(i => i.name.startsWith("stack library")) ? "" :
+    `<div class="note">No hardware calibration for this device family: reserved per slot may read ~135–200 B low.</div>`;
+  return `<div class="card wide"><h3>BLE heap at idle</h3>
+    <div class="bar">${bar}</div><div class="legend">${legend}</div>
+    <details><summary>Details</summary>
+    <table>${base}</table>${startup}${perConn}${warn}${items}${hw}
+    <div class="note">Per-connection figures from <code>conn_heap_estimate.py</code>: struct sizes for this build,
+      calibrated against heap measured on hardware. Start-up allocations are read from the heap of a running board.</div>
+    </details></div>`;
 }
 
 
@@ -253,6 +364,8 @@ function render() {
       ${stat("SRAM static", kb(e.ram.static), `${pct(e.ram.static, e.ram.total)} of ${kb(e.ram.total)}`, bar(e.ram, DATA.ram_categories))}
       ${stat("Heap", kb(heap + rtosHeap), [heap && "BLE heap " + kb(heap) + (e.ram.heap_note ? " (auto-sized)" : ""),
         rtosHeap && "FreeRTOS heap " + kb(rtosHeap)].filter(Boolean).join(" · ") || "none")}
+      ${e.conn && e.conn.summary ? stat("BLE heap / connection", B(e.conn.summary.steady_per_connection),
+        `estimated · ${e.conn.max_conns} slot${e.conn.max_conns === 1 ? "" : "s"} reserve ${kb(e.conn.summary.reserved_all_slots)}`) : ""}
     </div>
     <div class="legend">${legendHtml(DATA.flash_categories, "Flash:")}</div>
     <div class="legend">${legendHtml(DATA.ram_categories, "SRAM:")}</div>
