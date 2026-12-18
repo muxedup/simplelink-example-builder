@@ -45,12 +45,32 @@ def discover(root: Path, sdk: str, toolchain: str, boards: list[str] | None):
     return found
 
 
+def alias_msoad_map(proj: Path, makefile: str) -> None:
+    """Give TI's multi-step OAD prebuild the map file name it looks for.
+
+    The prebuild (tools/ble/oad/msoad_prebuild.py) runs a test build, then
+    reads <build_dir>/<build_dir.parent.name>.map: it assumes CCS's
+    <project>/Release/ layout. In the makefile layout the build dir is
+    <example>/<rtos>/<toolchain>, so it wants e.g. freertos.map while the
+    linker writes $(NAME).map. A relative symlink bridges the two; it
+    resolves once the test build has linked.
+    """
+    if "ti_ble_oad_prebuild.cfg" not in makefile:
+        return
+    name = next((l.split("=", 1)[1].strip() for l in makefile.splitlines()
+                 if l.replace(" ", "").startswith("NAME=")), None)
+    alias = proj / f"{proj.parent.name}.map"
+    if name and alias.name != f"{name}.map" and not alias.exists() and not alias.is_symlink():
+        alias.symlink_to(f"{name}.map")
+
+
 def build(proj: Path, make_args: list[str], log_dir: Path) -> dict:
     parts = proj.parts
     board, example, rtos = parts[-5], parts[-3], parts[-2]
     result = {"board": board, "example": example, "rtos": rtos, "path": proj.as_posix()}
     if not (proj / "makefile").is_file():
         return {**result, "status": "skipped", "secs": 0.0, "log": None}
+    alias_msoad_map(proj, (proj / "makefile").read_text(errors="replace"))
     log = log_dir / f"{board}__{example}__{rtos}.log"
     start = time.monotonic()
     with log.open("w") as fh:

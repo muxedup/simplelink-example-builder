@@ -34,10 +34,10 @@ env:
   # Where TI's repo is checked out. Its SDKs go in their submodule paths
   # inside it, where the repo's imports.mak expects them.
   TI_DIR: ti
-  # Tool versions. The SDK's .metadata/product.json sets minToolVersion for
-  # SysConfig; any newer SysConfig is accepted.
-  TICLANG_VERSION: 3.2.2.LTS
-  TICLANG_URL: https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-ayxs93eZNN/3.2.2.LTS/ti_cgt_armllvm_3.2.2.LTS_linux-x64_installer.bin
+  # Tool versions. TI Arm Clang is pinned per SDK in .github/scripts/
+  # plan_builds.py and reaches each build job through its matrix entry. The
+  # SDK's .metadata/product.json sets minToolVersion for SysConfig; any newer
+  # SysConfig is accepted.
   SYSCONFIG_VERSION: 1.29.1
   SYSCONFIG_URL: https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-nsUM6f7Vvb/1.29.1.4896/sysconfig-1.29.1_4896-setup.run
   # CMake must be < 3.29. From 3.29 CMake knows TIClang natively and its ASM
@@ -119,6 +119,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       SDK_DIR: ti/${{ matrix.sdk }}
+      TICLANG_VERSION: ${{ matrix.ticlang_version }}
+      TICLANG_URL: ${{ matrix.ticlang_url }}
 
     steps:
       - name: Install build tools
@@ -174,9 +176,12 @@ jobs:
           rm -rf "$SDK_DIR/.git"
           du -sh "$SDK_DIR"
 
-      - name: Cache TI tools
+      # Restore and save are split, like the SDK cache: actions/cache saves
+      # in a post step that only runs when the job succeeds, so a failing
+      # example would otherwise throw away a fresh tools install.
+      - name: Restore TI tools
         id: tools-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.TOOLS_DIR }}
           key: ti-tools-ticlang-${{ env.TICLANG_VERSION }}-sysconfig-${{ env.SYSCONFIG_VERSION }}-cmake-${{ env.CMAKE_VERSION }}
@@ -207,9 +212,25 @@ jobs:
           "$ticlang/bin/tiarmclang" --version
           "$sysconfig" --version
           "$cmake" --version | head -n1
+          # Multi-step OAD makefiles run a prebuild that spawns
+          # ${CCS_INSTALL_ROOT}/utils/bin/gmake. There is no CCS here, so
+          # stand in a root whose gmake is the system GNU make.
+          ccs="$RUNNER_TEMP/ccs"
+          mkdir -p "$ccs/utils/bin"
+          ln -sf "$(command -v make)" "$ccs/utils/bin/gmake"
+          "$ccs/utils/bin/gmake" --version | head -n1
           echo "CMAKE=$cmake"                 >> "$GITHUB_ENV"
           echo "TICLANG_ARMCOMPILER=$ticlang" >> "$GITHUB_ENV"
           echo "SYSCONFIG_TOOL=$sysconfig"    >> "$GITHUB_ENV"
+          echo "CCS_INSTALL_ROOT=$ccs"        >> "$GITHUB_ENV"
+
+      # Saved once "Locate tools" has checked the install.
+      - name: Save TI tools
+        if: steps.tools-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.TOOLS_DIR }}
+          key: ${{ steps.tools-cache.outputs.cache-primary-key }}
 
       # Variables passed on the make command line override the "?=" defaults
       # in the SDK's imports.mak and propagate to sub-makes via MAKEFLAGS.
@@ -248,6 +269,7 @@ jobs:
             --jobs "$(nproc)" --log-dir build-logs -- \
             SYSCONFIG_TOOL="$SYSCONFIG_TOOL" \
             TICLANG_ARMCOMPILER="$TICLANG_ARMCOMPILER" \
+            CCS_INSTALL_ROOT="$CCS_INSTALL_ROOT" \
             GCC_ARMCOMPILER= IAR_ARMCOMPILER=
 
       - name: Upload build logs
@@ -260,10 +282,13 @@ jobs:
           if-no-files-found: ignore
 
       # Static per-connection heap estimate for each example (SysConfig +
-      # tiarmclang sizeof probes, calibrated on hardware). LPF2 projects only;
-      # it never fails the job, the report just omits what it couldn't estimate.
+      # tiarmclang sizeof probes, calibrated on hardware). LPF2 projects only,
+      # so it runs in the LPF2 job alone: elsewhere TI's checkout still holds
+      # the LPF2 boards, but not their SDK, and every one of them would fail.
+      # It never fails the job; the report just omits what it couldn't
+      # estimate.
       - name: Estimate per-connection heap
-        if: always()
+        if: always() && matrix.sdk == 'cc13xx_cc26xx_sdk'
         continue-on-error: true
         run: |
           mkdir -p conn-estimate
@@ -276,9 +301,12 @@ jobs:
         run: |
           sdk="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["name"], d["version"])' \
             "$SDK_DIR/.metadata/product.json")"
+          # Only the LPF2 job writes connection estimates.
+          est="conn-estimate/conn-${{ matrix.label }}-${{ matrix.toolchain }}.json"
+          conn=()
+          if [ -f "$est" ]; then conn=(--conn-estimate "$est"); fi
           python3 .github/scripts/memory_report.py collect "$TI_DIR/examples/rtos" \
-            --toolchain "${{ matrix.toolchain }}" --sdk "$sdk" \
-            --conn-estimate "conn-estimate/conn-${{ matrix.label }}-${{ matrix.toolchain }}.json" \
+            --toolchain "${{ matrix.toolchain }}" --sdk "$sdk" "${conn[@]}" \
             --hil-baseline .github/data/hil_heap_baseline.json \
             --hil-census .github/data/hil_heap_census.json \
             -o "memory/memory-${{ matrix.label }}-${{ matrix.toolchain }}.json"
