@@ -176,9 +176,12 @@ jobs:
           rm -rf "$SDK_DIR/.git"
           du -sh "$SDK_DIR"
 
-      - name: Cache TI tools
+      # Restore and save are split, like the SDK cache: actions/cache saves
+      # in a post step that only runs when the job succeeds, so a failing
+      # example would otherwise throw away a fresh tools install.
+      - name: Restore TI tools
         id: tools-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.TOOLS_DIR }}
           key: ti-tools-ticlang-${{ env.TICLANG_VERSION }}-sysconfig-${{ env.SYSCONFIG_VERSION }}-cmake-${{ env.CMAKE_VERSION }}
@@ -220,6 +223,14 @@ jobs:
           echo "TICLANG_ARMCOMPILER=$ticlang" >> "$GITHUB_ENV"
           echo "SYSCONFIG_TOOL=$sysconfig"    >> "$GITHUB_ENV"
           echo "CCS_INSTALL_ROOT=$ccs"        >> "$GITHUB_ENV"
+
+      # Saved once "Locate tools" has checked the install.
+      - name: Save TI tools
+        if: steps.tools-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.TOOLS_DIR }}
+          key: ${{ steps.tools-cache.outputs.cache-primary-key }}
 
       # Variables passed on the make command line override the "?=" defaults
       # in the SDK's imports.mak and propagate to sub-makes via MAKEFLAGS.
