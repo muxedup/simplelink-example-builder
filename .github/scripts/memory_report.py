@@ -399,6 +399,11 @@ def cmd_collect(args) -> int:
     results, failures = [], []
     for root in args.dirs:
         for map_path in sorted(Path(root).rglob("*.map")):
+            # Multi-step OAD builds leave extra maps: build_examples.py's
+            # symlink for TI's prebuild, and the prebuild's half-mode test
+            # build saved under msOadTemp/. Only the real link map counts.
+            if map_path.is_symlink() or "msOadTemp" in map_path.parts:
+                continue
             ident = example_identity(map_path)
             if args.toolchain and ident["toolchain"] != args.toolchain:
                 continue
