@@ -34,10 +34,10 @@ env:
   # Where TI's repo is checked out. Its SDKs go in their submodule paths
   # inside it, where the repo's imports.mak expects them.
   TI_DIR: ti
-  # Tool versions. The SDK's .metadata/product.json sets minToolVersion for
-  # SysConfig; any newer SysConfig is accepted.
-  TICLANG_VERSION: 3.2.2.LTS
-  TICLANG_URL: https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-ayxs93eZNN/3.2.2.LTS/ti_cgt_armllvm_3.2.2.LTS_linux-x64_installer.bin
+  # Tool versions. TI Arm Clang is pinned per SDK in .github/scripts/
+  # plan_builds.py and reaches each build job through its matrix entry. The
+  # SDK's .metadata/product.json sets minToolVersion for SysConfig; any newer
+  # SysConfig is accepted.
   SYSCONFIG_VERSION: 1.29.1
   SYSCONFIG_URL: https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-nsUM6f7Vvb/1.29.1.4896/sysconfig-1.29.1_4896-setup.run
   # CMake must be < 3.29. From 3.29 CMake knows TIClang natively and its ASM
@@ -119,6 +119,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       SDK_DIR: ti/${{ matrix.sdk }}
+      TICLANG_VERSION: ${{ matrix.ticlang_version }}
+      TICLANG_URL: ${{ matrix.ticlang_url }}
 
     steps:
       - name: Install build tools
@@ -207,9 +209,17 @@ jobs:
           "$ticlang/bin/tiarmclang" --version
           "$sysconfig" --version
           "$cmake" --version | head -n1
+          # Multi-step OAD makefiles run a prebuild that spawns
+          # ${CCS_INSTALL_ROOT}/utils/bin/gmake. There is no CCS here, so
+          # stand in a root whose gmake is the system GNU make.
+          ccs="$RUNNER_TEMP/ccs"
+          mkdir -p "$ccs/utils/bin"
+          ln -sf "$(command -v make)" "$ccs/utils/bin/gmake"
+          "$ccs/utils/bin/gmake" --version | head -n1
           echo "CMAKE=$cmake"                 >> "$GITHUB_ENV"
           echo "TICLANG_ARMCOMPILER=$ticlang" >> "$GITHUB_ENV"
           echo "SYSCONFIG_TOOL=$sysconfig"    >> "$GITHUB_ENV"
+          echo "CCS_INSTALL_ROOT=$ccs"        >> "$GITHUB_ENV"
 
       # Variables passed on the make command line override the "?=" defaults
       # in the SDK's imports.mak and propagate to sub-makes via MAKEFLAGS.
@@ -248,6 +258,7 @@ jobs:
             --jobs "$(nproc)" --log-dir build-logs -- \
             SYSCONFIG_TOOL="$SYSCONFIG_TOOL" \
             TICLANG_ARMCOMPILER="$TICLANG_ARMCOMPILER" \
+            CCS_INSTALL_ROOT="$CCS_INSTALL_ROOT" \
             GCC_ARMCOMPILER= IAR_ARMCOMPILER=
 
       - name: Upload build logs

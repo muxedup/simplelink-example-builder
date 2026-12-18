@@ -20,17 +20,27 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_examples import SDK_VARS  # noqa: E402
 
-# Submodule path in the examples repo -> public SDK repo and display label.
+TICLANG_DL = ("https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/"
+              "MD-ayxs93eZNN/{v}/ti_cgt_armllvm_{v}_linux-x64_installer.bin")
+
+# Submodule path in the examples repo -> public SDK repo, display label and
+# the TI Arm Clang version the SDK is built against. Each SDK pins its own
+# compiler: its prebuilt libraries are LTO bitcode, which an older compiler's
+# linker cannot read. Take the version from the SDK's release notes
+# ("Dependencies") or the ARM_LLVM_INSTALL_DIR / TICLANG_ARMCOMPILER default
+# in its imports.mak.
 SDKS = {
     "cc13xx_cc26xx_sdk": {
         "label": "LPF2",
         "url": "https://github.com/TexasInstruments/simplelink-lowpower-f2-sdk.git",
         "toolchains": ["ticlang"],
+        "ticlang": "3.2.2.LTS",
     },
     "simplelink-lowpower-f3-sdk": {
         "label": "LPF3",
         "url": "https://github.com/TexasInstruments/simplelink-lowpower-f3-sdk.git",
         "toolchains": ["ticlang"],
+        "ticlang": "5.1.1.LTS",
     },
 }
 
@@ -63,10 +73,14 @@ def main(argv=None) -> int:
             print(f"error: {len(boards)} board(s) use {sdk}, but the repo pins no {sdk} submodule",
                   file=sys.stderr)
             return 1
-        print(f"{info['label']}: {len(boards)} board(s), {sdk} @ {sha[:10]}", file=sys.stderr)
+        ticlang = info["ticlang"]
+        print(f"{info['label']}: {len(boards)} board(s), {sdk} @ {sha[:10]}, TI Clang {ticlang}",
+              file=sys.stderr)
         for tc in info["toolchains"]:
             matrix.append({"label": info["label"], "sdk": sdk, "sdk_url": info["url"],
-                           "sdk_sha": sha, "toolchain": tc})
+                           "sdk_sha": sha, "toolchain": tc,
+                           "ticlang_version": ticlang,
+                           "ticlang_url": TICLANG_DL.format(v=ticlang)})
 
     if not matrix:
         print("error: no boards found for any known SDK", file=sys.stderr)
