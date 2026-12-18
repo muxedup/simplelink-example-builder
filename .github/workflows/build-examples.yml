@@ -282,10 +282,13 @@ jobs:
           if-no-files-found: ignore
 
       # Static per-connection heap estimate for each example (SysConfig +
-      # tiarmclang sizeof probes, calibrated on hardware). LPF2 projects only;
-      # it never fails the job, the report just omits what it couldn't estimate.
+      # tiarmclang sizeof probes, calibrated on hardware). LPF2 projects only,
+      # so it runs in the LPF2 job alone: elsewhere TI's checkout still holds
+      # the LPF2 boards, but not their SDK, and every one of them would fail.
+      # It never fails the job; the report just omits what it couldn't
+      # estimate.
       - name: Estimate per-connection heap
-        if: always()
+        if: always() && matrix.sdk == 'cc13xx_cc26xx_sdk'
         continue-on-error: true
         run: |
           mkdir -p conn-estimate
@@ -298,9 +301,12 @@ jobs:
         run: |
           sdk="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["name"], d["version"])' \
             "$SDK_DIR/.metadata/product.json")"
+          # Only the LPF2 job writes connection estimates.
+          est="conn-estimate/conn-${{ matrix.label }}-${{ matrix.toolchain }}.json"
+          conn=()
+          if [ -f "$est" ]; then conn=(--conn-estimate "$est"); fi
           python3 .github/scripts/memory_report.py collect "$TI_DIR/examples/rtos" \
-            --toolchain "${{ matrix.toolchain }}" --sdk "$sdk" \
-            --conn-estimate "conn-estimate/conn-${{ matrix.label }}-${{ matrix.toolchain }}.json" \
+            --toolchain "${{ matrix.toolchain }}" --sdk "$sdk" "${conn[@]}" \
             --hil-baseline .github/data/hil_heap_baseline.json \
             --hil-census .github/data/hil_heap_census.json \
             -o "memory/memory-${{ matrix.label }}-${{ matrix.toolchain }}.json"
